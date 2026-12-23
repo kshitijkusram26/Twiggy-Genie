@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from app import auth, services
+from app import auth, services, shop
 from app.db import SessionLocal
 from app.models import Dish, Restaurant
 from app.seed import seed
@@ -17,6 +17,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.include_router(auth.router)
+app.include_router(shop.router)
 
 
 @app.get("/health")
@@ -46,3 +47,8 @@ def get_menu(restaurant_id: str, diet: str = "nonveg", allergens: list[str] = Qu
             return services.menu(db, restaurant_id, diet, allergens)
         except LookupError as error:
             raise HTTPException(404, str(error))
+
+
+@app.exception_handler(LookupError)
+def not_found(request, error):
+    return JSONResponse({"detail": str(error)}, status_code=404)
