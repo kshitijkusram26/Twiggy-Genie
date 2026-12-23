@@ -2,8 +2,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
+from starlette.routing import Route
 
-from app import auth, services, shop
+from app import auth, mcp_server, services, shop
 from app.db import SessionLocal
 from app.models import Dish, Restaurant
 from app.seed import seed
@@ -12,12 +13,16 @@ from app.seed import seed
 @asynccontextmanager
 async def lifespan(app):
     seed()
-    yield
+    mcp = mcp_server.build_server()
+    app.state.mcp_app = mcp_server.http_app(mcp)
+    async with mcp.session_manager.run():
+        yield
 
 
 app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(shop.router)
+app.router.routes.append(Route("/mcp", mcp_server.Endpoint()))
 
 
 @app.get("/health")
