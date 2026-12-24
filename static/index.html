@@ -27,6 +27,6 @@ async function send(){const m=$('msg').value.trim();if(!m||busy)return;busy=true
   for(const p of parts){const e=JSON.parse(p.slice(6));if(e.type=='tool')add('→ '+e.name+' '+JSON.stringify(e.args),'t');
    if(e.type=='reply'){add(e.text);const x=e.text.match(/^Order #(\d+)/);if(x)orderId=x[1]}}}}
  catch{add('Request failed. Log in again if this continues.')}busy=false;refresh()}
-$('login').onclick=()=>enter('login');$('signup').onclick=()=>enter('signup');$('send').onclick=send;$('msg').onkeydown=e=>e.key=='Enter'&&send();
+$('login').onclick=()=>enter('login');$('signup').onclick=()=>enter('signup');$('send').onclick=send;$('msg').onkeydown=e=>{if(e.key=='Enter')send()};
 $('out').onclick=()=>{delete sessionStorage.token;location.reload()};setInterval(()=>orderId&&refresh(),10000);if(token)show()
 </script>
