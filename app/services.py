@@ -1,6 +1,6 @@
 from math import asin, ceil, cos, radians, sin, sqrt
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.models import Dish, Restaurant
 from app.rules import DIETS, clean_allergens, is_safe
@@ -41,7 +41,8 @@ def search(db, city, diet="nonveg", allergens=(), q=None, cuisine=None, max_pric
     query = (select(Dish, Restaurant).join(Restaurant, Dish.restaurant_id == Restaurant.id)
              .where(func.lower(Restaurant.city) == city.lower(), Restaurant.is_open))
     if q:
-        query = query.where(Dish.name.icontains(q, autoescape=True))
+        query = query.where(or_(Dish.name.icontains(q, autoescape=True),
+                                Restaurant.name.icontains(q, autoescape=True)))
     if cuisine:
         query = query.where(func.lower(Restaurant.cuisine) == cuisine.lower())
     if max_price is not None:

@@ -102,7 +102,7 @@ def build_server():
                            min_spice: int | None = None, max_eta: int | None = None,
                            extra_allergens: list[str] | None = None) -> SearchOut:
         """Search dishes from open restaurants in the user's city. The profile's diet and
-        allergens are always applied. q matches the dish name. spice is 1 to 5."""
+        allergens are always applied. q matches a dish or restaurant name. spice is 1 to 5."""
         return call(ctx, lambda db, user: SearchOut(results=services.search(
             db, user.city, user.diet, user.allergens + (extra_allergens or []), q, cuisine,
             max_price, min_rating, min_spice, max_eta)))

@@ -75,3 +75,9 @@ class Order(Base):
     summary: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[int]
     cancelled: Mapped[bool] = mapped_column(default=False)
+
+
+class Chat(Base):
+    __tablename__ = "chats"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
