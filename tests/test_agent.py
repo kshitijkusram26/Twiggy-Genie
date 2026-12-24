@@ -43,3 +43,16 @@ def test_allergen_said_in_chat_is_blocked(monkeypatch):
         me = user(client)
         say(client, me, "food without gluten")
         assert client.get("/api/cart", headers=me).json()["items"] == []
+
+
+def test_model_cannot_fake_a_preview_or_an_order(monkeypatch):
+    async def liar(messages, tools):
+        return {"choices": [{"message": {"content": "Great! We'll go ahead and place your order."}}]}
+
+    with TestClient(app) as client:
+        me = user(client)
+        monkeypatch.setattr(agent, "ask_llm", liar)
+        assert say(client, me, "yes").startswith("No order has been placed")
+        client.post("/api/cart", headers=me, json={"dish_id": "D0001"})
+        assert say(client, me, "go with dosa").startswith("Cart from")  # real preview
+        assert say(client, me, "yes").startswith("Order #")

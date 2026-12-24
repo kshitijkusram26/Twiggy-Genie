@@ -16,6 +16,8 @@ from app.rules import clean_allergens
 
 MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 YES = re.compile(r"\s*(yes|yes please|yes,? (place|order) it|confirm|haan|ha)\s*[.!]*\s*", re.I)
+# text that asks for consent or claims an order: only code may write either
+CLAIM = re.compile(r"reply\W{0,4}yes|plac(e|ed|ing)\b.{0,25}order|order\b.{0,40}(placed|confirmed|on its way)|confirmation", re.I)
 WORDS = r"(dairy|milk|gluten|wheat|soya?|peanuts?|tree[ _]?nuts?|nuts?|eggs?|shellfish)"
 LLM_TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "view_cart", "track_order", "cancel_order"}
 PROMPT = """You are Genie, Twiggy's food ordering assistant. Reply briefly, in the user's language style.
@@ -100,6 +102,8 @@ async def run_turn(app, token, user_id, message):
                     calls += 1
                     order = await call("place_order", {"confirmation_id": pending["id"],
                                                        "confirm_high_value": pending["total"] > 2000})
+                    if "error" not in order:
+                        state["limit"] = None  # a price limit applies to one order
                     reply = order.get("error") or f"Order #{order['order_id']} placed. Status: {order['status']}."
             else:
                 state["allergens"] = sorted(set(state["allergens"]) | spoken_allergens(message))
@@ -113,7 +117,7 @@ async def run_turn(app, token, user_id, message):
                           f"Price limit: {state['limit']}. Current cart: {json.dumps(cart)}")
                 messages = [{"role": "system", "content": system}, *state["history"][-10:],
                             {"role": "user", "content": message}]
-                changed = False
+                changed, used = False, set()
                 for _ in range(6):
                     data = await ask_llm(messages, tools)
                     tokens += data.get("usage", {}).get("total_tokens", 0)
@@ -132,6 +136,7 @@ async def run_turn(app, token, user_id, message):
                             args = {}
                         yield {"type": "tool", "name": name, "args": args}
                         calls += 1
+                        used.add(name)
                         if name not in LLM_TOOLS:
                             result = {"error": "tool not available"}
                         elif name == "add_to_cart" and args.get("quantity", 1) > 0 and \
@@ -147,7 +152,11 @@ async def run_turn(app, token, user_id, message):
                             result["dishes"] = [d for d in result["dishes"] if not set(d["allergens"]) & blocked]
                         changed = changed or (name == "add_to_cart" and "error" not in result)
                         messages.append({"role": "tool", "tool_call_id": tc["id"], "content": json.dumps(result)})
-                if changed:  # code, not the model, shows the preview
+                unbacked = not changed and not used & {"track_order", "cancel_order"} and \
+                    (CLAIM.search(reply) or (YES.fullmatch(message) and not used))
+                if unbacked and not (await call("view_cart", {})).get("items"):
+                    reply = "No order has been placed. Your cart is empty. What would you like to eat?"
+                elif changed or unbacked:  # code, not the model, shows the preview
                     preview = await call("preview_order", {})
                     calls += 1
                     if "error" in preview:
