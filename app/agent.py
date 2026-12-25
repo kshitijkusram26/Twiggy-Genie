@@ -85,7 +85,9 @@ async def ask_llm(messages, tools):
                 return r.json()
             if r.status_code not in (400, 429, 500, 503) or attempt == 5:
                 raise RuntimeError(f"model error {r.status_code}")
-            wait = min(float(r.headers.get("retry-after", 2)), 60)
+            wait = float(r.headers.get("retry-after", 2))
+            if wait > 60:  # daily limit: fail now instead of hanging
+                raise RuntimeError(f"model error {r.status_code}")
             USAGE["waited"] += wait
             await asyncio.sleep(wait)
 

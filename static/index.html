@@ -50,19 +50,24 @@ async function enter(path){const b={email:$('email').value,password:$('password'
  if(path=='signup')b.profile={city:$('city').value,diet:$('diet').value,allergens:$('allergens').value.split(',').filter(x=>x.trim()),budget:+$('budget').value,address:$('address').value};
  const r=await api('/api/'+path,b),j=await r.json();if(!r.ok){$('err').textContent=typeof j.detail=='string'?j.detail:'Check your email and password';return}token=sessionStorage.token=j.token;show()}
 function say(text){if(!$('speak').checked||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.replaceAll('₹','rupees '));u.lang='en-IN';speechSynthesis.speak(u)}
-async function send(text){const m=(typeof text=='string'?text:$('msg').value).trim();if(!m||busy)return;busy=true;$('msg').value='';chips([]);add(m,'u');let confirm=false;
+async function send(text){const m=(typeof text=='string'?text:$('msg').value).trim();if(!m||busy)return;busy=true;$('msg').value='';chips([]);add(m,'u');let confirm=false;const wait=el('div','Genie is thinking…','b t',$('log'));
  try{const r=await api('/api/chat',{message:m});if(!r.ok)throw 0;const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
   for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const parts=buf.split('\n\n');buf=parts.pop();
    for(const p of parts){const e=JSON.parse(p.slice(6));
     if(e.type=='tool')add('🔧 '+e.name+' '+JSON.stringify(e.args),'t');
     if(e.type=='reply'){add(e.text);say(e.text);confirm=/Reply 'yes'/.test(e.text);const x=e.text.match(/^Order #(\d+)/);if(x)orderId=sessionStorage.order=x[1]}}}}
  catch{add('Request failed. Log in again if this continues.')}
- busy=false;confirm?chips(['Yes','Remove everything']):suggest();refresh()}
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(!SR)$('mic').hidden=true;else{const rec=new SR();rec.lang='en-IN';
- rec.onresult=e=>{$('speak').checked=true;send(e.results[0][0].transcript)};rec.onend=()=>$('mic').classList.remove('on');
- rec.onerror=e=>add('Mic error: '+e.error);
- $('mic').onclick=()=>{window.speechSynthesis?.cancel();try{rec.start();$('mic').classList.add('on')}catch{rec.stop()}}}
+ wait.remove();busy=false;confirm?chips(['Yes','Remove everything']):suggest();refresh()}
+let rec,timer;
+$('mic').onclick=async()=>{if(rec?.state=='recording')return rec.stop();if(busy)return;window.speechSynthesis?.cancel();
+ try{const stream=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];rec=new MediaRecorder(stream);
+  rec.ondataavailable=e=>parts.push(e.data);
+  rec.onstop=async()=>{clearTimeout(timer);stream.getTracks().forEach(t=>t.stop());$('mic').classList.remove('on');$('mic').textContent='🎤';
+   const wait=el('div','Listening…','b t',$('log'));
+   try{const r=await fetch('/api/transcribe',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':rec.mimeType},body:new Blob(parts,{type:rec.mimeType})}),j=await r.json();
+    if(!r.ok)throw Error(j.detail);$('speak').checked=true;send(j.text)}catch(e){add('Voice failed: '+e.message)}wait.remove()};
+  rec.start();$('mic').classList.add('on');$('mic').textContent='⏹';timer=setTimeout(()=>rec.stop(),12000)}
+ catch(e){add('Cannot use the mic: '+e.message)}};
 $('login').onclick=()=>enter('login');$('signup').onclick=()=>enter('signup');$('send').onclick=send;
 $('msg').onkeydown=e=>{if(e.key=='Enter')send()};
 $('out').onclick=()=>{sessionStorage.clear();location.reload()};setInterval(()=>orderId&&!busy&&refresh(),15000);if(token)show()
