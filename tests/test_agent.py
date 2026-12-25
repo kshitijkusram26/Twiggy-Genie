@@ -67,3 +67,18 @@ def test_hinglish():
     assert agent.spoken_allergens("peanut nahi chahiye, bina dairy") == {"peanut", "dairy"}
     assert agent.price_limit("300 ke andar kuch teekha") == 300
     assert agent.YES.fullmatch("haan order kar do") and not agent.YES.fullmatch("nahi mat karo")
+
+
+def test_removing_the_last_item_is_not_an_error(monkeypatch):
+    async def remove(messages, tools):
+        if messages[-1]["role"] == "tool":
+            return {"choices": [{"message": {"content": "Removed."}}]}
+        call = {"id": "1", "type": "function", "function": {
+            "name": "add_to_cart", "arguments": json.dumps({"dish_id": "D0001", "quantity": -1})}}
+        return {"choices": [{"message": {"tool_calls": [call]}}]}
+
+    with TestClient(app) as client:
+        me = user(client)
+        client.post("/api/cart", headers=me, json={"dish_id": "D0001"})
+        monkeypatch.setattr(agent, "ask_llm", remove)
+        assert say(client, me, "remove everything") == "Removed."

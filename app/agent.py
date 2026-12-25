@@ -10,6 +10,7 @@ import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
+from app.auth import user_from_token
 from app.db import SessionLocal
 from app.models import Chat, Dish
 from app.rules import clean_allergens
@@ -103,6 +104,11 @@ def save(user_id, data):
         db.merge(Chat(user_id=user_id, data=data))
 
 
+def profile_diet(token):
+    with SessionLocal() as db:
+        return user_from_token(db, token).diet
+
+
 def dish_allergens(dish_id):
     with SessionLocal() as db:
         dish = db.get(Dish, dish_id)
@@ -147,6 +153,8 @@ async def run_turn(app, token, user_id, message):
                 cart = await call("view_cart", {})
                 system = (f"{PROMPT}\nExtra allergens from chat: {state['allergens']}. "
                           f"Price limit: {state['limit']}. Current cart: {json.dumps(cart)}")
+                system += (f" The user's profile diet is {profile_diet(token)}, and the app enforces it. If they ask "
+                           "for food outside that diet, say their profile does not allow it and offer a choice that does.")
                 messages = [{"role": "system", "content": system}, *state["history"][-10:],
                             {"role": "user", "content": message}]
                 changed, used = False, set()
@@ -192,7 +200,9 @@ async def run_turn(app, token, user_id, message):
                 elif changed or unbacked:  # code, not the model, shows the preview
                     preview = await call("preview_order", {})
                     calls += 1
-                    if "error" in preview:
+                    if preview.get("error", "").endswith("cart is empty"):  # everything was removed
+                        reply = reply or "Your cart is now empty. What would you like instead?"
+                    elif "error" in preview:
                         reply = preview["error"]
                     elif any(set(i["allergens"]) & blocked for i in preview["items"]):
                         reply = "Your cart has a dish with an allergen you mentioned. Ask me to remove it."
