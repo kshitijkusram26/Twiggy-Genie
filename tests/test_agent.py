@@ -61,3 +61,9 @@ def test_model_cannot_fake_a_preview_or_an_order(monkeypatch):
 def test_search_words_are_cleaned():
     assert agent.clean_search({"q": "spicy veg dinner", "cuisine": "Jain"}) == {}
     assert agent.clean_search({"q": "paneer biryani", "cuisine": "Chinese"}) == {"q": "paneer biryani", "cuisine": "Chinese"}
+
+
+def test_hinglish():
+    assert agent.spoken_allergens("peanut nahi chahiye, bina dairy") == {"peanut", "dairy"}
+    assert agent.price_limit("300 ke andar kuch teekha") == 300
+    assert agent.YES.fullmatch("haan order kar do") and not agent.YES.fullmatch("nahi mat karo")
