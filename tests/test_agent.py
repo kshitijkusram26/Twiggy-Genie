@@ -56,3 +56,8 @@ def test_model_cannot_fake_a_preview_or_an_order(monkeypatch):
         client.post("/api/cart", headers=me, json={"dish_id": "D0001"})
         assert say(client, me, "go with dosa").startswith("Cart from")  # real preview
         assert say(client, me, "yes").startswith("Order #")
+
+
+def test_search_words_are_cleaned():
+    assert agent.clean_search({"q": "spicy veg dinner", "cuisine": "Jain"}) == {}
+    assert agent.clean_search({"q": "paneer biryani", "cuisine": "Chinese"}) == {"q": "paneer biryani", "cuisine": "Chinese"}
