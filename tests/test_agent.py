@@ -96,3 +96,12 @@ def test_place_the_order_never_adds_and_changed_cart_is_shown(monkeypatch):
         client.post("/api/cart", headers=me, json={"dish_id": "D0001"})
         assert say(client, me, "yes").startswith("Your cart changed")
         assert say(client, me, "yes").startswith("Order #")
+
+
+def test_over_limit_cart_can_still_be_ordered(monkeypatch):
+    with TestClient(app) as client:
+        me = user(client)
+        monkeypatch.setattr(agent, "ask_llm", fake_llm("D0001"))
+        assert "above the ₹100" in say(client, me, "a dosa under 100")
+        assert "Reply 'yes'" in say(client, me, "over budget is fine, just order the things")
+        assert say(client, me, "yes").startswith("Order #")

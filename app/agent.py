@@ -23,6 +23,8 @@ CLAIM = re.compile(r"reply\W{0,4}yes|plac(e|ed|ing)\b.{0,25}order|order\b.{0,40}
 # "place the order" shows the cart again; the model must not add anything for it
 CHECKOUT = re.compile(r"\s*(ok(ay)?,? )?(please )?((place|confirm) (the|my|this) order( (which is )?in (the |my )?(current )?"
                       r"(cart|card))?|check ?out|the order|order (it|now))( please)?\s*[.!?]*\s*", re.I)
+# wishes to go ahead with what is already in the cart; they only ever show the preview
+PROCEED = re.compile(r"\b(proceed|order (it|(both )?(of )?(the )?(things|food|cart|items)))\b", re.I)
 WORDS = r"(dairy|milk|gluten|wheat|soya?|peanuts?|tree[ _]?nuts?|nuts?|eggs?|shellfish)"
 LLM_TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "view_cart", "track_order", "cancel_order"}
 CUISINES = {"biryani", "chinese", "desserts", "healthy", "north indian", "seafood", "south indian", "street food"}
@@ -151,7 +153,8 @@ async def run_turn(app, token, user_id, message):
                             state["pending"] = {"id": preview["confirmation_id"], "total": preview["total"]}
                             order = {"error": "Your cart changed, so please check it again.\n" + preview_text(preview)}
                     reply = order.get("error") or f"Order #{order['order_id']} placed. Status: {order['status']}."
-            elif CHECKOUT.fullmatch(message):
+            elif CHECKOUT.fullmatch(message) or (PROCEED.search(message)
+                                                  and not re.search(r"\b(add|replace|remove|not|don't order)\b", message, re.I)):
                 preview = await call("preview_order", {})
                 calls += 1
                 if "error" in preview:
@@ -179,6 +182,8 @@ async def run_turn(app, token, user_id, message):
                     tokens += data.get("usage", {}).get("total_tokens", 0)
                     answer = data["choices"][0]["message"]
                     if not answer.get("tool_calls"):
+                        if not (answer.get("content") or "").strip():
+                            continue  # small models sometimes answer with nothing; ask again
                         reply = answer.get("content") or ""
                         break
                     messages.append({"role": "assistant", "content": answer.get("content") or "",
@@ -224,11 +229,11 @@ async def run_turn(app, token, user_id, message):
                         reply = preview["error"]
                     elif any(set(i["allergens"]) & blocked for i in preview["items"]):
                         reply = "Your cart has a dish with an allergen you mentioned. Ask me to remove it."
-                    elif state["limit"] and preview["total"] > state["limit"]:
-                        reply = f"Total ₹{preview['total']} is above your ₹{state['limit']} limit. What should I change?"
                     else:
                         state["pending"] = {"id": preview["confirmation_id"], "total": preview["total"]}
                         reply = preview_text(preview)
+                        if state["limit"] and preview["total"] > state["limit"]:  # warn, the user decides
+                            reply = f"Note: this is above the ₹{state['limit']} you mentioned.\n{reply}"
                 if missing:  # never drop a requested dish silently
                     reply = f"I couldn't find: {', '.join(missing)}.\n{reply}"
     reply = reply or "Sorry, I could not finish that. Please rephrase."
