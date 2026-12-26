@@ -105,3 +105,14 @@ def test_over_limit_cart_can_still_be_ordered(monkeypatch):
         assert "above the ₹100" in say(client, me, "a dosa under 100")
         assert "Reply 'yes'" in say(client, me, "over budget is fine, just order the things")
         assert say(client, me, "yes").startswith("Order #")
+
+
+def test_recent_orders_are_listed_and_cart_is_empty(monkeypatch):
+    monkeypatch.setattr(agent, "ask_llm", fake_llm("D0001"))
+    with TestClient(app) as client:
+        me = user(client)
+        for _ in range(2):
+            say(client, me, "a dosa")
+            say(client, me, "yes")
+        assert len(client.get("/api/orders", headers=me).json()) == 2
+        assert client.get("/api/cart", headers=me).json()["items"] == []

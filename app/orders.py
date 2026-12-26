@@ -3,7 +3,7 @@ import os
 import secrets
 import time
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app import services
 from app.models import Cart, Confirmation, Dish, Order, Restaurant, User
@@ -134,3 +134,8 @@ def cancel_order(db, user_id, order_id):
         raise ValueError("order can no longer be cancelled")
     order.cancelled = True
     return order_view(order)
+
+
+def recent_orders(db, user_id):
+    query = select(Order).where(Order.user_id == user_id).order_by(Order.id.desc()).limit(5)
+    return [order_view(order) for order in db.scalars(query)]

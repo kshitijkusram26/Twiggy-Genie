@@ -29,7 +29,7 @@ button{cursor:pointer}.p{background:#ea580c;border-color:#ea580c;color:#fff}[hid
 <label><input type="checkbox" id="speak"> Read replies aloud</label></section>
 <aside class="card"><h3>Your cart</h3><div id="cart"></div><div id="steps"></div></aside></main>
 <script>
-const $=id=>document.getElementById(id);let token=sessionStorage.token,orderId,busy=false;
+const $=id=>document.getElementById(id);let token=sessionStorage.token,busy=false;
 const api=(url,body)=>fetch(url,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body&&JSON.stringify(body)});
 function el(tag,text,cls,parent){const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;parent&&parent.append(e);return e}
 function add(text,cls){el('div',text,'b '+(cls||''),$('log'));$('log').scrollTop=1e9}
@@ -41,11 +41,11 @@ async function refresh(){const c=await(await api('/api/cart')).json(),box=$('car
    const change=n=>api('/api/cart',{dish_id:i.dish_id,quantity:n}).then(refresh);
    el('button','−','',q).onclick=()=>change(-1);el('span',' '+i.quantity+' ','',q);el('button','+','',q).onclick=()=>change(1)}
   el('p','Total ₹'+c.total+' · about '+c.eta_minutes+' min','',box)}
- $('steps').replaceChildren();
- if(orderId){const o=await(await api('/api/orders/'+orderId)).json();el('h3','Order #'+orderId,'',$('steps'));
-  const all=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'];
-  (o.status=='CANCELLED'?['CANCELLED']:all).forEach((s,n)=>el('div',(n<=all.indexOf(o.status)?'● ':'○ ')+s.replaceAll('_',' '),n<=all.indexOf(o.status)?'done':'',$('steps')))}}
-function show(){$('auth').hidden=true;$('app').hidden=$('out').hidden=false;orderId=sessionStorage.order;suggest();refresh()}
+ const list=await(await api('/api/orders')).json(),out=$('steps');out.replaceChildren();
+ const all=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'];
+ for(const o of list){el('h3','Order #'+o.order_id+' · ₹'+o.total,'',out);el('p',o.items.map(i=>i.quantity+' x '+i.name).join(', '),'',out);
+  const at=all.indexOf(o.status);if(at<0)el('div',o.status,'',out);else all.forEach((s,n)=>{if(at<4||n==4)el('div',(n<=at?'● ':'○ ')+s.replaceAll('_',' '),n<=at?'done':'',out)})}}
+function show(){$('auth').hidden=true;$('app').hidden=$('out').hidden=false;suggest();refresh()}
 async function enter(path){const b={email:$('email').value,password:$('password').value};
  if(path=='signup')b.profile={city:$('city').value,diet:$('diet').value,allergens:$('allergens').value.split(',').filter(x=>x.trim()),budget:+$('budget').value,address:$('address').value};
  const r=await api('/api/'+path,b),j=await r.json();if(!r.ok){$('err').textContent=typeof j.detail=='string'?j.detail:'Check your email and password';return}token=sessionStorage.token=j.token;show()}
@@ -54,8 +54,8 @@ async function send(text){const m=(typeof text=='string'?text:$('msg').value).tr
  try{const r=await api('/api/chat',{message:m});if(!r.ok)throw 0;const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
   for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const parts=buf.split('\n\n');buf=parts.pop();
    for(const p of parts){const e=JSON.parse(p.slice(6));
-    if(e.type=='tool')add('🔧 '+e.name+' '+JSON.stringify(e.args),'t');
-    if(e.type=='reply'){add(e.text);say(e.text);confirm=/Reply 'yes'/.test(e.text);const x=e.text.match(/^Order #(\d+)/);if(x)orderId=sessionStorage.order=x[1]}}}}
+    if(e.type=='tool')add('🔧 '+e.name+' '+Object.entries(e.args).filter(([k,v])=>String(v)!='').map(([k,v])=>k+': '+v).join(', '),'t');
+    if(e.type=='reply'){add(e.text);say(e.text);confirm=/Reply 'yes'/.test(e.text)}}}}
  catch{add('Request failed. Log in again if this continues.')}
  wait.remove();busy=false;confirm?chips(['Yes','Remove everything']):suggest();refresh()}
 let rec,timer;
@@ -70,5 +70,5 @@ $('mic').onclick=async()=>{if(rec?.state=='recording')return rec.stop();if(busy)
  catch(e){add('Cannot use the mic: '+e.message)}};
 $('login').onclick=()=>enter('login');$('signup').onclick=()=>enter('signup');$('send').onclick=send;
 $('msg').onkeydown=e=>{if(e.key=='Enter')send()};
-$('out').onclick=()=>{sessionStorage.clear();location.reload()};setInterval(()=>orderId&&!busy&&refresh(),15000);if(token)show()
+$('out').onclick=()=>{sessionStorage.clear();location.reload()};setInterval(()=>token&&!busy&&!$('app').hidden&&refresh(),15000);if(token)show()
 </script></html>

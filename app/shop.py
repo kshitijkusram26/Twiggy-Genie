@@ -44,6 +44,11 @@ def place_order(body: PlaceOrder, user_id: int = Depends(current_user_id)):
     return run(orders.place_order, user_id, body.confirmation_id, body.confirm_high_value)
 
 
+@router.get("/orders")
+def list_orders(user_id: int = Depends(current_user_id)):
+    return run(orders.recent_orders, user_id)
+
+
 @router.get("/orders/{order_id}")
 def track_order(order_id: int, user_id: int = Depends(current_user_id)):
     return run(orders.track_order, user_id, order_id)

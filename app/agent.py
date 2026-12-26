@@ -51,6 +51,8 @@ PROMPT = """You are Genie, Twiggy's food ordering assistant. Reply briefly. If t
 - A dessert means cuisine Desserts; if that finds nothing, search again without cuisine and pick a sweet dish.
 - If it is clear, search, pick one good safe match and add it to the cart. Portions "for two" means quantity 2.
 - To swap a dish: add it with a negative quantity, then add the replacement.
+- If asked to suggest or list, name up to 3 options and add nothing. Use plain text, no markdown or tables.
+- Only "Current cart" below says what is in the cart. Orders already placed are not in it.
 - If you cannot find what was asked, say so and offer an alternative. Do not add an alternative without asking.
 - The app shows the cart preview and places the order after the user says yes. Never claim an order is placed."""
 
@@ -147,6 +149,7 @@ async def run_turn(app, token, user_id, message):
                                                        "confirm_high_value": pending["total"] > 2000})
                     if "error" not in order:
                         state["limit"] = None  # a price limit applies to one order
+                        state["history"] = []  # or the model thinks the old cart is still there
                     if "cart changed" in order.get("error", "") or "expired" in order.get("error", ""):
                         preview = await call("preview_order", {})
                         if "error" not in preview:
