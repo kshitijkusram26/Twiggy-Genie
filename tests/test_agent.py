@@ -82,3 +82,17 @@ def test_removing_the_last_item_is_not_an_error(monkeypatch):
         client.post("/api/cart", headers=me, json={"dish_id": "D0001"})
         monkeypatch.setattr(agent, "ask_llm", remove)
         assert say(client, me, "remove everything") == "Removed."
+
+
+def test_place_the_order_never_adds_and_changed_cart_is_shown(monkeypatch):
+    async def never(messages, tools):
+        raise AssertionError("the model must not be called")
+
+    with TestClient(app) as client:
+        me = user(client)
+        monkeypatch.setattr(agent, "ask_llm", never)
+        client.post("/api/cart", headers=me, json={"dish_id": "D0001"})
+        assert "1 x" in say(client, me, "Place the order which is in the current card.")
+        client.post("/api/cart", headers=me, json={"dish_id": "D0001"})
+        assert say(client, me, "yes").startswith("Your cart changed")
+        assert say(client, me, "yes").startswith("Order #")

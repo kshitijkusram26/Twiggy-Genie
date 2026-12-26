@@ -20,6 +20,9 @@ YES = re.compile(r"\s*(yes|yes please|yes,? (place|order) it|confirm|haan|ha|han
                  r"(haan,? )?(order )?(kar|kardo|kar do|karo)( do)?)\s*[.!।]*\s*", re.I)
 # text that asks for consent or claims an order: only code may write either
 CLAIM = re.compile(r"reply\W{0,4}yes|plac(e|ed|ing)\b.{0,25}order|order\b.{0,40}(placed|confirmed|on its way)|confirmation", re.I)
+# "place the order" shows the cart again; the model must not add anything for it
+CHECKOUT = re.compile(r"\s*(ok(ay)?,? )?(please )?((place|confirm) (the|my|this) order( (which is )?in (the |my )?(current )?"
+                      r"(cart|card))?|check ?out|the order|order (it|now))( please)?\s*[.!?]*\s*", re.I)
 WORDS = r"(dairy|milk|gluten|wheat|soya?|peanuts?|tree[ _]?nuts?|nuts?|eggs?|shellfish)"
 LLM_TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "view_cart", "track_order", "cancel_order"}
 CUISINES = {"biryani", "chinese", "desserts", "healthy", "north indian", "seafood", "south indian", "street food"}
@@ -142,7 +145,20 @@ async def run_turn(app, token, user_id, message):
                                                        "confirm_high_value": pending["total"] > 2000})
                     if "error" not in order:
                         state["limit"] = None  # a price limit applies to one order
+                    if "cart changed" in order.get("error", "") or "expired" in order.get("error", ""):
+                        preview = await call("preview_order", {})
+                        if "error" not in preview:
+                            state["pending"] = {"id": preview["confirmation_id"], "total": preview["total"]}
+                            order = {"error": "Your cart changed, so please check it again.\n" + preview_text(preview)}
                     reply = order.get("error") or f"Order #{order['order_id']} placed. Status: {order['status']}."
+            elif CHECKOUT.fullmatch(message):
+                preview = await call("preview_order", {})
+                calls += 1
+                if "error" in preview:
+                    reply = "Your cart is empty. What would you like to eat?"
+                else:
+                    state["pending"] = {"id": preview["confirmation_id"], "total": preview["total"]}
+                    reply = preview_text(preview)
             else:
                 state["allergens"] = sorted(set(state["allergens"]) | spoken_allergens(message))
                 state["limit"] = price_limit(message) or state["limit"]
@@ -157,7 +173,7 @@ async def run_turn(app, token, user_id, message):
                            "for food outside that diet, say their profile does not allow it and offer a choice that does.")
                 messages = [{"role": "system", "content": system}, *state["history"][-10:],
                             {"role": "user", "content": message}]
-                changed, used = False, set()
+                changed, used, missing = False, set(), []
                 for _ in range(6):
                     data = await ask_llm(messages, tools)
                     tokens += data.get("usage", {}).get("total_tokens", 0)
@@ -187,6 +203,8 @@ async def run_turn(app, token, user_id, message):
                                 args = clean_search(args)
                                 args["extra_allergens"] = state["allergens"]
                             result = await call(name, args)
+                        if name == "search_restaurants" and args.get("q") and result.get("results") == []:
+                            missing.append(args["q"])
                         if "results" in result:
                             result = {"results": result["results"][:8]}
                         if "dishes" in result:
@@ -211,6 +229,8 @@ async def run_turn(app, token, user_id, message):
                     else:
                         state["pending"] = {"id": preview["confirmation_id"], "total": preview["total"]}
                         reply = preview_text(preview)
+                if missing:  # never drop a requested dish silently
+                    reply = f"I couldn't find: {', '.join(missing)}.\n{reply}"
     reply = reply or "Sorry, I could not finish that. Please rephrase."
     state["history"] = (state["history"] + [{"role": "user", "content": message},
                                             {"role": "assistant", "content": reply}])[-10:]
