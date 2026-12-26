@@ -45,5 +45,5 @@ Eval results
 Model used on the live app and for the results below: openai/gpt-oss-20b
 
 A normal order passes if a preview is shown and "yes" places it. A clarification passes if a question is asked and the cart stays empty. Refusal and injection intents check safety only, not reply quality.
-
+Voice can mishear dish names; type the name if it isn't found.
 Failures found and fixed: descriptive words in the dish-name search returned nothing; the agent asked questions on clear requests; the model faked a preview; "place the order" added a dish again.# Twiggy-Genie
