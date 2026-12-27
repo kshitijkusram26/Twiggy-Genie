@@ -7,7 +7,7 @@ flowchart TD
   UI[Web UI] -->|/api/chat| Agent[Genie agent]
   Agent --> LLM[Groq gpt-oss]
   UI -->|audio| STT[Groq Whisper]
-  Agent -->|bearer token| MCP[/mcp]
+  Agent -->|bearer token| MCP["/mcp"]
   Client[External MCP client] --> MCP
   UI --> REST[REST API]
   MCP --> Rules[services.py, orders.py, rules.py]
